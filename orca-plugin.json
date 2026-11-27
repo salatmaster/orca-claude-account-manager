@@ -1,0 +1,137 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "claude-accounts",
+  "name": "Claude accounts",
+  "version": "0.1.0",
+  "description": "Pick which Claude Code account each project or workspace uses, and open a one-off Claude tab on any account. macOS.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.274"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "accounts",
+        "title": "Claude accounts",
+        "icon": "agent",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before",
+        "onError": "pass"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      }
+    ],
+    "commands": [
+      {
+        "id": "panel.toggle",
+        "title": "Claude accounts: show or hide the panel",
+        "action": "sidebar.right.toggle"
+      },
+      {
+        "id": "open.1",
+        "title": "New Claude: account 1",
+        "when": "workspace"
+      },
+      {
+        "id": "open.2",
+        "title": "New Claude: account 2",
+        "when": "workspace"
+      },
+      {
+        "id": "open.3",
+        "title": "New Claude: account 3",
+        "when": "workspace"
+      },
+      {
+        "id": "open.4",
+        "title": "New Claude: account 4",
+        "when": "workspace"
+      },
+      {
+        "id": "open.5",
+        "title": "New Claude: account 5",
+        "when": "workspace"
+      },
+      {
+        "id": "open.6",
+        "title": "New Claude: account 6",
+        "when": "workspace"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "new-claude",
+        "text": "New Claude",
+        "tooltip": "Open one Claude tab on the account to the right"
+      },
+      {
+        "id": "acc-1",
+        "command": "open.1"
+      },
+      {
+        "id": "acc-2",
+        "command": "open.2"
+      },
+      {
+        "id": "acc-3",
+        "command": "open.3"
+      },
+      {
+        "id": "acc-4",
+        "command": "open.4"
+      },
+      {
+        "id": "acc-5",
+        "command": "open.5"
+      },
+      {
+        "id": "acc-6",
+        "command": "open.6"
+      },
+      {
+        "id": "panel",
+        "icon": "layers",
+        "tooltip": "Claude accounts panel",
+        "command": "panel.toggle"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ]
+}

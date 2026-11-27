@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude accounts</title>
+<style>
+  :root {
+    --bg: var(--orca-background, #17171a);
+    --fg: var(--orca-foreground, #e6e6ea);
+    --card: var(--orca-card, #1c1c20);
+    --muted: var(--orca-muted, #26262b);
+    --muted-fg: var(--orca-muted-foreground, #9b9ba3);
+    --border: var(--orca-border, #2a2a31);
+    --ring: var(--orca-ring, #8b9cff);
+    --sunken: color-mix(in oklab, var(--bg) 70%, black);
+    --seg-on: color-mix(in oklab, var(--card) 70%, var(--fg) 12%);
+    --radius: 12px;
+    color-scheme: dark;
+  }
+  html.light { color-scheme: light; --sunken: color-mix(in oklab, var(--bg) 92%, black); --seg-on: var(--bg); }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: var(--orca-font-sans, Inter, system-ui, sans-serif); font-size: 13px; line-height: 1.35;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  header { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
+  .duo { position: relative; width: 26px; height: 18px; flex-shrink: 0; }
+  .duo span { position: absolute; top: 0; width: 18px; height: 18px; border-radius: 9px; }
+  .duo span + span { left: 9px; box-shadow: 0 0 0 2px var(--bg); }
+  .crumb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-fg); min-width: 0; }
+  .crumb b { color: var(--fg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crumb svg { flex-shrink: 0; }
+  .icon-btn {
+    width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    border: none; border-radius: 6px; background: transparent; color: var(--muted-fg); cursor: pointer;
+  }
+  .icon-btn:hover { background: var(--muted); color: var(--fg); }
+  section { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+  h2 { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-fg); }
+  .av {
+    --c: #8b9cff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 600;
+    background: color-mix(in oklab, var(--c) 18%, transparent); color: var(--c);
+  }
+  html.light .av { color: color-mix(in oklab, var(--c) 72%, black); background: color-mix(in oklab, var(--c) 20%, white); }
+  .open {
+    --c: #8b9cff; width: 100%; min-height: 58px; display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+    border-radius: var(--radius); border: 1px solid var(--border); background: var(--card); cursor: pointer; text-align: left;
+  }
+  .open:hover { border-color: color-mix(in oklab, var(--c) 45%, var(--border)); }
+  .open.def { border-color: color-mix(in oklab, var(--c) 55%, transparent); background: color-mix(in oklab, var(--c) 7%, var(--card)); }
+  .open .av { width: 34px; height: 34px; border-radius: 17px; font-size: 15px; }
+  .open .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .open .name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .open .sub { font-size: 11px; color: var(--muted-fg); }
+  .open.def .sub { color: var(--c); font-weight: 500; }
+  html.light .open.def .sub { color: color-mix(in oklab, var(--c) 72%, black); }
+  .plus {
+    width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    background: var(--muted); color: var(--fg);
+  }
+  .open.def .plus { background: var(--c); color: #101012; }
+  button:disabled { cursor: not-allowed; opacity: .45; }
+  .box { border-radius: var(--radius); border: 1px solid var(--border); background: var(--card); display: flex; flex-direction: column; }
+  .field { padding: 12px 12px 10px; display: flex; flex-direction: column; gap: 7px; }
+  .field + .field { padding-top: 0; }
+  .label { font-size: 12px; color: var(--muted-fg); }
+  .label b { color: var(--fg); font-weight: 500; }
+  .seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 9px; background: var(--sunken); }
+  .seg button {
+    flex: 1 1 auto; min-height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px;
+    border: none; border-radius: 7px; font-size: 12px; cursor: pointer; background: transparent; color: var(--muted-fg); white-space: nowrap;
+  }
+  .seg button[aria-checked="true"] { background: var(--seg-on); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .dot { width: 7px; height: 7px; border-radius: 4px; flex-shrink: 0; background: var(--c); }
+  .eff { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-fg); }
+  .eff .av { width: 22px; height: 22px; border-radius: 11px; font-size: 10px; }
+  .eff b { font-weight: 600; }
+  .ink { color: var(--c); }
+  html.light .ink { color: color-mix(in oklab, var(--c) 72%, black); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toggles { display: flex; gap: 6px; flex-shrink: 0; }
+  .tg {
+    --c: #8b9cff; width: 30px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--muted-fg);
+  }
+  .tg[aria-checked="true"] { border-color: transparent; background: var(--c); color: #101012; }
+  .sub-h { padding: 10px 12px 4px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted-fg); }
+  .ovr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 6px 12px; font-size: 12px; }
+  .ovr span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill {
+    --c: #8b9cff; flex-shrink: 0; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 500;
+    background: color-mix(in oklab, var(--c) 18%, transparent); color: var(--c); white-space: nowrap;
+  }
+  html.light .pill { color: color-mix(in oklab, var(--c) 72%, black); background: color-mix(in oklab, var(--c) 20%, white); }
+  .pill.none { --c: var(--muted-fg); }
+  .tab { display: flex; align-items: center; gap: 9px; padding: 5px 2px; }
+  .tab .t { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { font-size: 12px; color: var(--muted-fg); }
+  .err { margin: 0 16px 12px; padding: 8px 10px; border-radius: 8px; font-size: 12px;
+    background: color-mix(in oklab, var(--orca-destructive, #e5484d) 15%, transparent); color: var(--fg); }
+  .toast {
+    position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    border-radius: 10px; border: 1px solid var(--border); background: var(--card); font-size: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35);
+  }
+  .toast .av { width: 24px; height: 24px; border-radius: 12px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+<script>
+(function () {
+  'use strict'
+  var PALETTE = ['#8b9cff', '#34c6a4', '#f0a040', '#e06c9f', '#4fb3e8', '#a78bfa', '#8cc63f', '#ef7b5b']
+  var orca = window.orca
+  // Orca's interface language comes from the worker (Orca's own setting); orca.locale until then.
+  var DICT = {}
+  DICT.ru = {
+    title: 'Аккаунты Claude', hide: 'Скрыть панель', noFocus: 'Откройте workspace слева — здесь появятся его аккаунты.',
+    newHere: 'Новая сессия здесь', openOn: function (a, w) { return 'Открыть Claude на аккаунте ' + a + ' в ' + w },
+    signedOut: 'вышел из Claude', defaultHere: 'по умолчанию здесь', oneTab: 'одна вкладка', signedOutTip: 'Аккаунт вышел из Claude',
+    defaults: 'По умолчанию', wholeProject: 'Весь проект ', onlyWs: 'Только workspace ', projAcc: 'Аккаунт проекта', wsAcc: 'Аккаунт workspace',
+    asProject: 'как проект', opens: '«+» и ⌘⌥T здесь открывают ', orcaChoice: ' (выбор Orca)',
+    allProjects: 'Все проекты', projAccOf: function (p) { return 'Аккаунт проекта ' + p }, unbindHint: ' (нажмите, чтобы снять)',
+    noProjects: 'Проектов нет.', ownAcc: 'Свой аккаунт у workspace', removed: 'удалён',
+    clearOwn: function (w) { return 'Снять свой аккаунт у ' + w }, tabsHere: 'Вкладки Claude здесь',
+    unknown: 'неизвестно', unknownTip: 'Открыта не через плагин или до него', none: 'Пока нет.',
+    opened: function (a) { return 'Открыта вкладка на ' + a }
+  }
+  DICT.en = {
+    title: 'Claude accounts', hide: 'Hide the panel', noFocus: 'Open a workspace on the left to see its accounts here.',
+    newHere: 'New session here', openOn: function (a, w) { return 'Open Claude on ' + a + ' in ' + w },
+    signedOut: 'signed out of Claude', defaultHere: 'default here', oneTab: 'one tab', signedOutTip: 'This account is signed out of Claude',
+    defaults: 'Defaults', wholeProject: 'Whole project ', onlyWs: 'Only workspace ', projAcc: 'Project account', wsAcc: 'Workspace account',
+    asProject: 'as project', opens: '“+” and ⌘⌥T here open ', orcaChoice: ' (Orca’s choice)',
+    allProjects: 'All projects', projAccOf: function (p) { return 'Account of project ' + p }, unbindHint: ' (press to clear)',
+    noProjects: 'No projects.', ownAcc: 'Workspaces with their own account', removed: 'removed',
+    clearOwn: function (w) { return 'Clear the own account of ' + w }, tabsHere: 'Claude tabs here',
+    unknown: 'unknown', unknownTip: 'Opened outside the plugin or before it', none: 'None yet.',
+    opened: function (a) { return 'Opened a tab on ' + a }
+  }
+  var T
+  function setLang(lang) {
+    var code = /^ru\b/i.test(lang || '') ? 'ru' : 'en'
+    T = DICT[code]
+    document.documentElement.lang = code
+    document.title = T.title
+  }
+  setLang(orca.locale)
+  var app = document.getElementById('app')
+  var state = null
+  var error = ''
+  var toast = null
+  var toastTimer = 0
+
+  var ICON = {
+    close: 'M4 4l8 8M12 4l-8 8',
+    plus: 'M8 3v10M3 8h10',
+    folder: 'M1.5 4.5a1 1 0 0 1 1-1h3.2l1.5 1.6h6.3a1 1 0 0 1 1 1v6.4a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z',
+    branch: 'M4.5 5.1v5.8M11.5 7.1c0 2.2-3 2.6-6.2 3.8M4.5 1.9a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2M4.5 10.9a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2M11.5 3.9a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2',
+    spark: 'M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2'
+  }
+
+  function h(tag, props) {
+    var el = document.createElement(tag)
+    var kids = Array.prototype.slice.call(arguments, 2)
+    for (var k in props || {}) {
+      var v = props[k]
+      if (v == null || v === false) continue
+      if (k === 'class') el.className = v
+      else if (k === 'style') el.setAttribute('style', v)
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v)
+      else el.setAttribute(k, v === true ? '' : String(v))
+    }
+    kids.forEach(function add(c) {
+      if (Array.isArray(c)) c.forEach(add)
+      else if (c != null && c !== false) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return el
+  }
+  function svg(path, size, stroke, color) {
+    var ns = 'http://www.w3.org/2000/svg'
+    var s = document.createElementNS(ns, 'svg')
+    s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('viewBox', '0 0 16 16')
+    s.setAttribute('fill', 'none'); s.setAttribute('stroke', color || 'currentColor')
+    s.setAttribute('stroke-width', stroke); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('aria-hidden', 'true')
+    var p = document.createElementNS(ns, 'path'); p.setAttribute('d', path); s.appendChild(p)
+    return s
+  }
+  function color(acc) { return PALETTE[acc.color % PALETTE.length] }
+  function byId(id) { return state && state.accounts.find(function (a) { return a.id === id }) }
+  function cvar(acc) { return '--c:' + (acc ? color(acc) : 'var(--muted-fg)') }
+  function avatar(acc, cls) { return h('span', { class: 'av ' + (cls || ''), style: cvar(acc), 'aria-hidden': 'true' }, acc ? acc.letter : '?') }
+
+  function call(name, input) {
+    error = ''
+    return orca.plugin.request(name, input).catch(function (e) {
+      error = (e && e.message) || String(e)
+      render()
+      throw e
+    })
+  }
+  function load(refresh) {
+    return call('state.get', { refresh: !!refresh }).then(function (s) { state = s; setLang(s.lang); render() }, function () {})
+  }
+
+  function open(acc) {
+    call('open', { account: acc.id }).then(function (r) {
+      showToast(acc, r.warning ? T.opened(r.name) + '. ' + r.warning : T.opened(r.name))
+    }, function () {})
+  }
+  function showToast(acc, text) {
+    toast = { acc: acc, text: text }
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { toast = null; render() }, 2600)
+    render()
+  }
+  function bindProject(projectId, account) { call('bind.project', { projectId: projectId, account: account }).catch(function () {}) }
+  function bindWorkspace(workspaceId, account) { call('bind.workspace', { workspaceId: workspaceId, account: account }).catch(function () {}) }
+
+  function seg(label, options, current, onPick) {
+    return h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label },
+      options.map(function (o) {
+        return h('button', {
+          type: 'button', role: 'radio', 'aria-checked': String(o.value === current), disabled: o.disabled,
+          title: o.title, style: o.acc ? cvar(o.acc) : null,
+          onclick: function () { if (o.value !== current) onPick(o.value) }
+        }, o.acc ? h('span', { class: 'dot' }) : null, o.label)
+      }))
+  }
+
+  function render() {
+    var s = state
+    var root = []
+    var accs = s ? s.accounts : []
+    var duo = accs.slice(0, 2)
+    root.push(h('header', null,
+      h('div', { class: 'top' },
+        h('div', { class: 'brand' },
+          h('div', { class: 'duo', 'aria-hidden': 'true' }, duo.map(function (a, i) {
+            return h('span', { style: 'left:' + (i * 9) + 'px;background:' + color(a) })
+          })),
+          T.title),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': T.hide, title: T.hide,
+          onclick: function () { call('panel.close').catch(function () {}) } }, svg(ICON.close, 14, 1.6))),
+      s && s.focus ? h('div', { class: 'crumb' },
+        svg(ICON.folder, 13, 1.4), h('span', null, s.focus.projectName), h('span', { 'aria-hidden': 'true' }, '›'),
+        svg(ICON.branch, 13, 1.4), h('b', null, s.focus.name)) : null))
+
+    if (error) root.push(h('div', { class: 'err', role: 'alert' }, error))
+    if (!s) { app.replaceChildren.apply(app, root); return }
+
+    var f = s.focus
+    if (!f) {
+      root.push(h('section', null, h('div', { class: 'empty' }, T.noFocus)))
+    } else {
+      var def = s.effective.account
+      root.push(h('section', null, h('h2', null, T.newHere), accs.map(function (a) {
+        var isDef = a.id === def && a.signedIn
+        return h('button', {
+          type: 'button', class: 'open' + (isDef ? ' def' : ''), style: cvar(a), disabled: !a.signedIn,
+          'aria-label': T.openOn(a.name, f.name),
+          onclick: function () { open(a) }
+        }, avatar(a),
+          h('span', { class: 'txt' }, h('span', { class: 'name' }, a.name),
+            h('span', { class: 'sub' }, !a.signedIn ? T.signedOut : isDef ? T.defaultHere : T.oneTab)),
+          h('span', { class: 'plus', 'aria-hidden': 'true' }, svg(ICON.plus, 14, 1.8)))
+      })))
+
+      var accOptions = accs.map(function (a) {
+        return { value: a.id, label: a.name, acc: a, disabled: !a.signedIn, title: a.signedIn ? null : T.signedOutTip }
+      })
+      var effAcc = byId(def)
+      var source = s.effective.source === 'orca' ? T.orcaChoice : ''
+      root.push(h('section', null, h('h2', null, T.defaults), h('div', { class: 'box' },
+        f.projectId ? h('div', { class: 'field' },
+          h('div', { class: 'label' }, T.wholeProject, h('b', null, f.projectName)),
+          seg(T.projAcc, accOptions, s.projectBinding, function (v) { bindProject(f.projectId, v) })) : null,
+        h('div', { class: 'field' },
+          h('div', { class: 'label' }, T.onlyWs, h('b', null, f.name)),
+          seg(T.wsAcc, [{ value: null, label: T.asProject }].concat(accOptions), s.workspaceBinding,
+            function (v) { bindWorkspace(f.id, v) })),
+        h('div', { class: 'eff' }, avatar(effAcc),
+          h('span', null, T.opens, h('b', { class: 'ink', style: cvar(effAcc) }, effAcc ? effAcc.name : '?'), source)))))
+    }
+
+    var overrides = s.overrides
+    root.push(h('section', null, h('h2', null, T.allProjects), h('div', { class: 'box' },
+      s.projects.length ? s.projects.map(function (p) {
+        return h('div', { class: 'row' }, h('span', { class: 'pname', title: p.name }, p.name),
+          h('div', { class: 'toggles', role: 'group', 'aria-label': T.projAccOf(p.name) }, accs.map(function (a) {
+            var on = p.account === a.id
+            var label = p.name + ': ' + a.name + (on ? T.unbindHint : '')
+            return h('button', {
+              type: 'button', class: 'tg', role: 'switch', 'aria-checked': String(on), 'aria-label': label, title: label,
+              style: cvar(a), disabled: !a.signedIn && !on,
+              onclick: function () { bindProject(p.id, on ? null : a.id) }
+            }, a.letter)
+          })))
+      }) : h('div', { class: 'row empty' }, T.noProjects),
+      overrides.length ? [h('div', { class: 'sub-h' }, T.ownAcc)].concat(overrides.map(function (o) {
+        var a = byId(o.account)
+        return h('div', { class: 'ovr' }, h('span', { title: o.where }, o.where),
+          h('span', { style: 'display:flex;align-items:center;gap:4px;flex-shrink:0' },
+            h('span', { class: 'pill' + (a ? '' : ' none'), style: cvar(a) }, a ? a.name : T.removed),
+            h('button', { type: 'button', class: 'icon-btn', 'aria-label': T.clearOwn(o.where), title: T.clearOwn(o.where),
+              onclick: function () { bindWorkspace(o.workspaceId, null) } }, svg(ICON.close, 12, 1.8))))
+      })) : null)))
+
+    if (f) {
+      root.push(h('section', null, h('h2', null, T.tabsHere),
+        s.tabs.length ? s.tabs.map(function (t) {
+          var a = byId(t.account)
+          return h('div', { class: 'tab' }, svg(ICON.spark, 13, 1.7, '#e07a4f'), h('span', { class: 't', title: t.title }, t.title),
+            h('span', { class: 'pill' + (a ? '' : ' none'), style: cvar(a), title: a ? null : T.unknownTip }, a ? a.name : T.unknown))
+        }) : h('div', { class: 'empty' }, T.none)))
+    }
+    if (toast) root.push(h('div', { class: 'toast', role: 'status' }, avatar(toast.acc), h('span', null, toast.text)))
+    app.replaceChildren.apply(app, root)
+  }
+
+  orca.plugin.on('state.changed', function () { load(false) })
+  render()
+  load(true)
+})()
+</script>
+</body>
+</html>
