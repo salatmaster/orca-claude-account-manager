@@ -1,10 +1,11 @@
 // Reads the Claude accounts Orca manages, plus System default (~/.claude). Read-only: the account
 // folders' `.claude.json`, Orca's `selected-host` pointer, and the account labels Orca keeps in its
-// profile database. Nothing here logs or returns an email; only its local part as a fallback name.
+// profile database, with which workspace each one was created from. Nothing here logs or returns an email; only its local part as a fallback name.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pickLang, words, type Lang } from './i18n'
+import type { Parents } from './launch'
 
 export const SYSTEM = 'system'
 
@@ -49,20 +50,47 @@ function signedInLocalPart(claudeJson: string): string | null {
 
 type OrcaLabels = { names: Record<string, string>; order: string[]; lang: Lang }
 
+type StateDb = { prepare(sql: string): { get(): unknown; all(): unknown[] }; close(): void }
+
+/** The active profile's state, read-only; null when there is none. */
+async function openState(): Promise<StateDb | null> {
+  const index = readJson(join(orcaDir(), 'orca-profile-index.json')) as { activeProfileId?: unknown } | null
+  const profile = typeof index?.activeProfileId === 'string' ? index.activeProfileId : 'local-default'
+  if (!/^[A-Za-z0-9_-]+$/.test(profile)) return null
+  const dbPath = join(orcaDir(), 'profiles', profile, 'profile-state.db')
+  if (!existsSync(dbPath)) return null
+  const { DatabaseSync } = (await import('node:sqlite')) as unknown as {
+    DatabaseSync: new (path: string, options: { readOnly: boolean }) => StateDb
+  }
+  return new DatabaseSync(dbPath, { readOnly: true })
+}
+
+/** Which workspace each child was created from. Orca has it here before the child's first launch. */
+export async function readParents(): Promise<Parents> {
+  const db = await openState()
+  if (!db) return {}
+  try {
+    const rows = db
+      .prepare(
+        "SELECT key AS child, json_extract(value, '$.parentWorktreeId') AS parent " +
+          "FROM profile_state_documents, json_each(payload) WHERE domain = 'worktreeLineageById'"
+      )
+      .all() as { child: string; parent: unknown }[]
+    const parents: Parents = {}
+    for (const { child, parent } of rows) if (typeof parent === 'string') parents[child] = parent
+    return parents
+  } finally {
+    db.close()
+  }
+}
+
 /** The labels given to Claude accounts in Orca and their order, from the active profile's state. */
 async function readOrcaLabels(): Promise<OrcaLabels> {
   const empty: OrcaLabels = { names: {}, order: [], lang: 'en' }
-  const index = readJson(join(orcaDir(), 'orca-profile-index.json')) as { activeProfileId?: unknown } | null
-  const profile = typeof index?.activeProfileId === 'string' ? index.activeProfileId : 'local-default'
-  if (!/^[A-Za-z0-9_-]+$/.test(profile)) return empty
-  const dbPath = join(orcaDir(), 'profiles', profile, 'profile-state.db')
-  if (!existsSync(dbPath)) return empty
-  let db: { prepare(sql: string): { get(): unknown; all(): unknown[] }; close(): void } | undefined
+  let db: StateDb | null = null
   try {
-    const { DatabaseSync } = (await import('node:sqlite')) as unknown as {
-      DatabaseSync: new (path: string, options: { readOnly: boolean }) => NonNullable<typeof db>
-    }
-    db = new DatabaseSync(dbPath, { readOnly: true })
+    db = await openState()
+    if (!db) return empty
     // Only the fields needed: the label map, the account ids in order (no emails), the UI language.
     const row = db
       .prepare(

@@ -2,7 +2,7 @@
 // tabs on any account. The launch hook does the switching; everything it needs is kept in memory.
 import { existsSync } from 'node:fs'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { readAccounts, type AccountsSnapshot } from './accounts'
+import { readAccounts, readParents, type AccountsSnapshot } from './accounts'
 import { words } from './i18n'
 import {
   applyAccount,
@@ -10,7 +10,8 @@ import {
   parseHookWorkspace,
   unusable,
   type Bindings,
-  type Effective
+  type Effective,
+  type Parents
 } from './launch'
 
 const SLOTS = 6
@@ -32,6 +33,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const t = () => words(snap.lang)
   let workspaces = new Map<string, Ws>()
   let projects: { id: string; name: string }[] = []
+  let parents: Parents = {}
   let focusId: string | null = null
   /** One-off picks by workspace path; the hook takes the first launch there. */
   const picks = new Map<string, Pick>()
@@ -46,7 +48,16 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     snap = await readAccounts()
   }
 
+  async function refreshParents(): Promise<void> {
+    try {
+      parents = await readParents()
+    } catch (e) {
+      orca.log(`reading workspace parents failed: ${String(e)}`)
+    }
+  }
+
   async function refreshWorkspaces(): Promise<void> {
+    await refreshParents()
     const [w, p] = await Promise.all([orca.host.call('workspace.list'), orca.host.call('project.list')])
     workspaces = new Map(
       w.workspaces
@@ -68,7 +79,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const projectName = (id: string | null) => projects.find((p) => p.id === id)?.name ?? null
   const focusedWs = () => (focusId ? workspaces.get(focusId) : undefined)
   const effectiveHere = (ws: Ws | undefined): Effective =>
-    ws ? effectiveAccount(bindings, { projectId: ws.projectId, path: ws.path }) : null
+    ws ? effectiveAccount(bindings, { projectId: ws.projectId, path: ws.path }, parents) : null
   const defaultHere = (ws: Ws | undefined): string => effectiveHere(ws)?.account ?? snap.orcaChoice
 
   async function saveBindings(): Promise<void> {
@@ -216,7 +227,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   // ---- launch hook ------------------------------------------------------------------------
-  orca.hooks.on('agent.launch.before', (event, next) => {
+  orca.hooks.on('agent.launch.before', async (event, next) => {
     if (event.agent !== 'claude') return
     const where =
       parseHookWorkspace(event.workspaceId) ??
@@ -234,10 +245,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       accountId = pick.account
       why = t().whyPick
     } else {
-      const eff = effectiveAccount(bindings, where)
+      // A worker's child workspace is seconds old here, so its parent is read now.
+      await refreshParents()
+      const eff = effectiveAccount(bindings, where, parents)
       if (!eff) return // nothing bound: Orca's own choice stands
       accountId = eff.account
-      why = eff.source === 'workspace' ? t().whyWorkspace : t().whyProject
+      why = { workspace: t().whyWorkspace, parent: t().whyParent, project: t().whyProject }[eff.source]
     }
     const acc = account(accountId)
     const problem = unusable(acc, existsSync, t())

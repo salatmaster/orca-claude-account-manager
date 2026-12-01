@@ -45,9 +45,18 @@ beforeEach(() => {
   writeFileSync(join(orcaDir(), 'claude-profiles', 'selected-host'), homeOf(A))
 })
 
+function setParent(child: string, parent: string) {
+  const db = new DatabaseSync(join(orcaDir(), 'profiles', 'local-default', 'profile-state.db'))
+  db.prepare('INSERT OR REPLACE INTO profile_state_documents VALUES (?, ?)').run(
+    'worktreeLineageById',
+    JSON.stringify({ [child]: { worktreeId: child, parentWorktreeId: parent } })
+  )
+  db.close()
+}
+
 function setLanguage(lang: string) {
   const db = new DatabaseSync(join(orcaDir(), 'profiles', 'local-default', 'profile-state.db'))
-  db.prepare("UPDATE profile_state_documents SET payload = json_set(payload, '$.uiLanguage', ?)").run(lang)
+  db.prepare("UPDATE profile_state_documents SET payload = json_set(payload, '$.uiLanguage', ?) WHERE domain = 'settings'").run(lang)
   db.close()
 }
 
@@ -153,6 +162,33 @@ test('a workspace override beats the project, and System default drops the varia
   assert.deepEqual(s.overrides, [{ workspaceId: 'W2', where: 'one › feat', account: 'system' }])
   await worker.request('bind.workspace', { workspaceId: 'W2', account: null })
   assert.ok(commandOf(await worker.hooks.fire('agent.launch.before', launchEvent('/w/one/feat'))).includes(homeOf(B)))
+  await worker.deactivate()
+})
+
+test('a worker in a new child workspace gets its parent workspace\'s account', async () => {
+  const { worker } = await setup()
+  await worker.request('state.get', { refresh: true })
+  await worker.request('bind.project', { projectId: 'P1', account: B })
+  await worker.request('bind.workspace', { workspaceId: 'W2', account: A })
+  // Written after the last refresh, as when orchestration creates the child and launches at once.
+  setParent('P1::/w/one/child', 'P1::/w/one/feat')
+  const child = await worker.hooks.fire('agent.launch.before', launchEvent('/w/one/child'))
+  assert.ok(commandOf(child).includes(homeOf(A)))
+  // In another, unbound project the parent's project decides.
+  setParent('P2::/w/two/child', 'P1::/p/one')
+  const other = { ...launchEvent('/w/two/child'), workspaceId: 'P2::/w/two/child' }
+  assert.ok(commandOf(await worker.hooks.fire('agent.launch.before', other)).includes(homeOf(B)))
+  // A cycle in the records must not hang the launch.
+  setParent('P1::/w/one/child', 'P1::/w/one/child')
+  assert.ok(commandOf(await worker.hooks.fire('agent.launch.before', launchEvent('/w/one/child'))).includes(homeOf(B)))
+  // The panel shows what an inheriting workspace opens, and its own account still wins.
+  await worker.request('bind.workspace', { workspaceId: 'W2', account: null })
+  await worker.request('bind.workspace', { workspaceId: 'W1', account: A })
+  setParent('P1::/w/one/feat', 'P1::/p/one')
+  const s = (await worker.request('state.get', { refresh: true })) as any
+  assert.deepEqual(s.effective, { account: A, source: 'parent' })
+  await worker.request('bind.workspace', { workspaceId: 'W2', account: 'system' })
+  assert.ok(commandOf(await worker.hooks.fire('agent.launch.before', launchEvent('/w/one/feat'))).startsWith('env -u'))
   await worker.deactivate()
 })
 

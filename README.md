@@ -4,6 +4,7 @@ An [Orca](https://github.com/stablyai/orca) plugin for people with more than one
 
 - Pick the Claude account for a project. Every worktree of that project uses it, including worktrees you create later.
 - Give one workspace its own account when it needs a different one from its project.
+- Workspaces created from another one (such as Orca orchestration workers) use their parent's account.
 - Open a one-off Claude tab on any account in the focused workspace. This does not change any binding.
 
 macOS only. Needs Orca 1.4.274 or newer.
@@ -34,6 +35,8 @@ The plugin runs code, so Orca asks you to approve it first. Orca prints what the
 
 **Language.** The interface follows Orca's language. It supports English and Russian; any other language shows English. The panel title and command names come from the manifest, so they stay in English.
 
+**Child workspaces.** A workspace with no account of its own uses the one its parent workspace has (the workspace it is nested under in Orca), and only then its project's. A one-off tab is not inherited. Orca's launch hook covers agents in terminals, so a worker that runs as a chat is not covered.
+
 **Without bindings.** If nothing is bound, the plugin leaves launches alone and Orca's own account switcher decides.
 
 ## How it works
@@ -60,7 +63,7 @@ The plugin uses no network and has no dependencies. It reads:
 
 - `~/Library/Application Support/orca/claude-profiles/*/home/.claude.json` and `~/.claude.json`, to see whether an account is signed in. Only the part of the email before `@` is used, and only as a fallback name. Emails never reach the panel or the logs.
 - `claude-profiles/selected-host`, to show which account Orca would pick by itself.
-- From Orca's profile database, read-only: the account labels, their order and the interface language.
+- From Orca's profile database, read-only: the account labels, their order, the interface language, and which workspace each one was created from.
 
 It writes nothing outside its own storage.
 

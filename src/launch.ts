@@ -24,15 +24,38 @@ export type Bindings = {
   workspaces: Record<string, { account: string; projectId: string | null; path: string }>
 }
 
-export type Effective = { account: string; source: 'workspace' | 'project' } | null
+export type Effective = { account: string; source: 'workspace' | 'parent' | 'project' } | null
 
-/** The bound account of a workspace: its own, else its project's; null leaves it to Orca. */
-export function effectiveAccount(b: Bindings, where: { projectId: string | null; path: string }): Effective {
-  for (const o of Object.values(b.workspaces)) {
-    if (o.path === where.path) return { account: o.account, source: 'workspace' }
+/** Child workspace -> the workspace it was created from, both as the hook names them. */
+export type Parents = Record<string, string>
+
+/**
+ * The bound account of a workspace: its own, else the nearest parent's own, else its project's, else
+ * a parent's project's (a worker started in another project); null leaves it to Orca.
+ */
+export function effectiveAccount(
+  b: Bindings,
+  where: { projectId: string | null; path: string },
+  parents: Parents
+): Effective {
+  const line = [where]
+  const seen = new Set<string>()
+  let id: string | null = where.projectId && `${where.projectId}::${where.path}`
+  while (id && !seen.has(id)) {
+    seen.add(id)
+    id = parents[id] ?? null
+    const parent = parseHookWorkspace(id)
+    if (parent) line.push(parent)
   }
-  const p = where.projectId ? b.projects[where.projectId] : undefined
-  return p ? { account: p, source: 'project' } : null
+  for (const w of line) {
+    const own = Object.values(b.workspaces).find((o) => o.path === w.path)
+    if (own) return { account: own.account, source: w === where ? 'workspace' : 'parent' }
+  }
+  for (const w of line) {
+    const p = w.projectId ? b.projects[w.projectId] : undefined
+    if (p) return { account: p, source: w === where ? 'project' : 'parent' }
+  }
+  return null
 }
 
 /** Why an account cannot run a launch now, in words for the person, or null when it can. */
