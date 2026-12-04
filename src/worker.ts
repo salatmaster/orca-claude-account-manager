@@ -3,6 +3,7 @@
 import { existsSync } from 'node:fs'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { readAccounts, readParents, type AccountsSnapshot } from './accounts'
+import { readLiveParents } from './parents'
 import { words } from './i18n'
 import {
   applyAccount,
@@ -48,7 +49,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     snap = await readAccounts()
   }
 
+  /** From Orca's live state; its database only when that cannot be had. */
   async function refreshParents(): Promise<void> {
+    try {
+      parents = await readLiveParents()
+      return
+    } catch (e) {
+      orca.log(`${String(e)}; reading parents from Orca's database`)
+    }
     try {
       parents = await readParents()
     } catch (e) {

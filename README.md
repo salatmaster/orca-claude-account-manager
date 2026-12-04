@@ -63,7 +63,8 @@ The plugin uses no network and has no dependencies. It reads:
 
 - `~/Library/Application Support/orca/claude-profiles/*/home/.claude.json` and `~/.claude.json`, to see whether an account is signed in. Only the part of the email before `@` is used, and only as a fallback name. Emails never reach the panel or the logs.
 - `claude-profiles/selected-host`, to show which account Orca would pick by itself.
-- From Orca's profile database, read-only: the account labels, their order, the interface language, and which workspace each one was created from.
+- From Orca's profile database, read-only: the account labels, their order and the interface language.
+- Which workspace each one was created from, by running Orca's own CLI (`orca worktree list --json`) when a launch needs it. If that fails, the plugin reads the same from the profile database, where newer Orca versions may save it late.
 
 It writes nothing outside its own storage.
 

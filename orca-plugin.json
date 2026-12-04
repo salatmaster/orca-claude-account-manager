@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "claude-accounts",
   "name": "Claude accounts",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Pick which Claude Code account each project or workspace uses, and open a one-off Claude tab on any account. macOS.",
   "license": "MIT",
   "engines": {

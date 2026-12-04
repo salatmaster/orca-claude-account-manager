@@ -65,7 +65,7 @@ async function openState(): Promise<StateDb | null> {
   return new DatabaseSync(dbPath, { readOnly: true })
 }
 
-/** Which workspace each child was created from. Orca has it here before the child's first launch. */
+/** Which workspace each child was created from, as Orca last saved it: the fallback when its CLI fails. */
 export async function readParents(): Promise<Parents> {
   const db = await openState()
   if (!db) return {}

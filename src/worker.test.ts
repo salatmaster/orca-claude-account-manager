@@ -1,6 +1,6 @@
 // Runs the worker over a mock Orca host and a fake HOME: Orca's account folders, its profile
 // database with the account labels, and System default's ~/.claude.json.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -13,6 +13,7 @@ const C = 'cccc3333-0000-0000-0000-000000000003' // signed out
 
 let home = ''
 let realHome: string | undefined
+let realCliDir: string | undefined
 const orcaDir = () => join(home, 'Library', 'Application Support', 'orca')
 const homeOf = (id: string) => join(orcaDir(), 'claude-profiles', id, 'home')
 
@@ -25,6 +26,11 @@ beforeEach(() => {
   realHome = process.env.HOME
   home = mkdtempSync(join(tmpdir(), 'claude-accounts-'))
   process.env.HOME = home
+  // Stands in for Orca's CLI; it fails until a test gives it parents, as when Orca is unreachable.
+  realCliDir = process.env.ORCA_CLI_BIN_DIR
+  process.env.ORCA_CLI_BIN_DIR = join(home, 'bin')
+  mkdirSync(join(home, 'bin'))
+  fakeCli('exit 1')
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'me@example.com' } }))
   account(A, 'first@example.com')
   account(B, 'bob@example.com')
@@ -45,6 +51,18 @@ beforeEach(() => {
   writeFileSync(join(orcaDir(), 'claude-profiles', 'selected-host'), homeOf(A))
 })
 
+function fakeCli(body: string) {
+  writeFileSync(join(home, 'bin', 'orca'), `#!/bin/sh\n${body}\n`)
+  chmodSync(join(home, 'bin', 'orca'), 0o755)
+}
+
+/** What `orca worktree list --json` answers: each child with its parent. */
+function liveParents(parents: Record<string, string>) {
+  const worktrees = Object.entries(parents).map(([id, parentWorktreeId]) => ({ id, parentWorktreeId }))
+  writeFileSync(join(home, 'bin', 'list.json'), JSON.stringify({ ok: true, result: { worktrees } }))
+  fakeCli(`cat '${join(home, 'bin', 'list.json')}'`)
+}
+
 function setParent(child: string, parent: string) {
   const db = new DatabaseSync(join(orcaDir(), 'profiles', 'local-default', 'profile-state.db'))
   db.prepare('INSERT OR REPLACE INTO profile_state_documents VALUES (?, ?)').run(
@@ -62,6 +80,8 @@ function setLanguage(lang: string) {
 
 afterEach(() => {
   process.env.HOME = realHome
+  if (realCliDir === undefined) delete process.env.ORCA_CLI_BIN_DIR
+  else process.env.ORCA_CLI_BIN_DIR = realCliDir
   rmSync(home, { recursive: true, force: true })
 })
 
@@ -189,6 +209,19 @@ test('a worker in a new child workspace gets its parent workspace\'s account', a
   assert.deepEqual(s.effective, { account: A, source: 'parent' })
   await worker.request('bind.workspace', { workspaceId: 'W2', account: 'system' })
   assert.ok(commandOf(await worker.hooks.fire('agent.launch.before', launchEvent('/w/one/feat'))).startsWith('env -u'))
+  await worker.deactivate()
+})
+
+test('a child gets its parent workspace\'s account from Orca\'s live data, with no record in the database', async () => {
+  const { worker } = await setup()
+  await worker.request('state.get', { refresh: true })
+  await worker.request('bind.project', { projectId: 'P1', account: B })
+  await worker.request('bind.workspace', { workspaceId: 'W1', account: A })
+  liveParents({ 'P1::/w/one/child': 'P1::/p/one', 'P1::/w/one/feat': 'P1::/p/one' })
+  const d = (await worker.hooks.fire('agent.launch.before', launchEvent('/w/one/child'))) as any
+  assert.ok(d.event.command.includes(homeOf(A)))
+  const s = (await worker.request('state.get', { refresh: true })) as any
+  assert.deepEqual(s.effective, { account: A, source: 'parent' })
   await worker.deactivate()
 })
 
